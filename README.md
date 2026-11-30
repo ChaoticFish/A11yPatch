@@ -1,0 +1,102 @@
+# Accessibility Attribute Patch (plg_system_a11ypatch)
+
+A small Joomla system plugin: lets an admin set `aria-label`, `title`, or
+`aria-hidden` on any CSS selector, site-wide, without editing template or
+vendor code. Built as the companion to `mod_a11ytoolbar`'s Read Aloud
+feature, after finding a real gap in a live site's own template (a
+"back to top" button with no accessible name at all) that wasn't
+something we could safely edit directly - it's vendor code inside the T4
+system plugin, not a template override, so a direct edit would risk
+being silently reverted on the next T4 update.
+
+## Why this exists as its own plugin, not part of the toolbar module
+
+Different job, different extension type. The toolbar module is a
+visitor-facing widget tied to a module position; this needs to run on
+every single page regardless of position or module assignment - exactly
+what a Joomla system plugin is for. Keeping them separate also means
+someone who only wants the visitor panel doesn't have to carry
+admin-patching code they'll never use, and vice versa.
+
+## Setting it up
+
+1. Install the zip via System → Install → Extensions, same as any
+   extension.
+2. Go to System → Manage → Plugins, find **Accessibility Attribute
+   Patch**, and make sure it's **Enabled**.
+3. Open it, and add a row for each element you want to patch:
+   - **CSS Selector** - an ID (`#back-to-top`), a class (`.social-icon`),
+     or anything more specific. Matches every element on the page that
+     fits, not just the first.
+   - **Attribute** - `aria-label`, `title`, or `aria-hidden`.
+   - **Value** - the text a visitor or screen reader should see/hear
+     (or `true` for `aria-hidden`).
+4. Save. Every configured row applies on every page, immediately.
+
+## Important behavior: this always overrides, on purpose
+
+If the target element already has a value for the attribute you're
+setting - even a real one, even one added correctly by a template
+update after you configured this - this plugin overwrites it every time,
+unconditionally. That's a deliberate choice, not an oversight: it means
+this can also correct an existing-but-wrong or misspelled label, not
+just fill a gap where nothing exists. The tradeoff is that if the
+underlying template is ever fixed properly, this plugin won't
+automatically "back off" and let the fix through - whoever configured
+the row needs to remove it themselves once it's no longer needed.
+
+## How it works, technically
+
+Entirely client-side JavaScript, injected via `onBeforeCompileHead()` and
+`Document::addScriptDeclaration()` - the same direct-write approach used
+throughout `mod_a11ytoolbar`, chosen there specifically because it proved
+more reliable across templates than Joomla 4/5's newer WebAssetManager
+API (see that module's README for the full story). Deliberately **not**
+server-side HTML rewriting: rewriting raw rendered HTML on every request
+is meaningfully more complex and fragile (real-world HTML is often
+imperfectly formed, and PHP's HTML parsing has genuine quirks with it),
+and adds processing overhead to every page load. The one honest tradeoff
+of the JS approach: a handful of very basic automated accessibility
+scanners crawl raw HTML without executing JavaScript, and those specific
+tools wouldn't see the patched attributes. Narrow and mostly theoretical
+for actual assistive-tech users, but real.
+
+A `MutationObserver` re-applies all configured patches (debounced, 150ms)
+whenever new content is added to the page - covers AJAX-loaded views that
+weren't present on the initial page load. It deliberately watches only
+for new nodes (`childList`/`subtree`), never attribute changes - the
+patches themselves work by calling `setAttribute()`, which is itself an
+attribute mutation, so watching for attribute changes here would
+re-trigger the same callback forever. Verified directly with a jsdom
+test: after a dynamic content change, patches reapply exactly once more,
+then the count settles and does not keep climbing on its own.
+
+Values are JSON-encoded with `JSON_HEX_TAG` (among other HEX flags)
+before being embedded in the inline `<script>` tag - this isn't just
+ordinary JS-string escaping (which plain `json_encode()` already
+provides), it specifically prevents a value containing a literal
+`</script>` from closing the surrounding script tag early in the raw
+HTML output. Verified with a dedicated test using exactly that string as
+an admin-entered value.
+
+An invalid CSS selector (a typo, say) is caught with try/catch around
+`querySelectorAll()` and skipped quietly, rather than throwing an
+uncaught error that could block every other configured row from
+applying. Verified with a test combining one broken selector and one
+valid one in the same configuration.
+
+## Testing notes
+
+Verified via a PHP execution harness (stubbed Joomla classes, not just
+static review) covering: normal operation, the attribute whitelist
+rejecting anything outside `aria-label`/`title`/`aria-hidden`, empty
+selectors being skipped, the plugin doing nothing at all when no rows are
+configured, the plugin not running in the admin backend, and the
+`</script>` injection case. The generated JavaScript was then separately
+verified with `node -c` for syntax and with jsdom for actual runtime
+behavior, including the MutationObserver loop-safety test described
+above. Not yet verified on a live Joomla install - same caveat as
+`mod_a11ytoolbar` carried before its first live test, and worth doing
+the same way: install, configure the back-to-top row from the original
+conversation this plugin came out of, and confirm it actually lands the
+`aria-label` on the real page.

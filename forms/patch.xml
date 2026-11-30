@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+    <fields name="patch">
+        <field
+            name="selector"
+            type="text"
+            label="PLG_SYSTEM_A11YPATCH_FIELD_SELECTOR_LABEL"
+            description="PLG_SYSTEM_A11YPATCH_FIELD_SELECTOR_DESC"
+            required="true"
+            hint="#back-to-top"
+        />
+
+        <field
+            name="attribute"
+            type="list"
+            label="PLG_SYSTEM_A11YPATCH_FIELD_ATTRIBUTE_LABEL"
+            default="aria-label"
+        >
+            <option value="aria-label">aria-label</option>
+            <option value="title">title</option>
+            <option value="aria-hidden">aria-hidden</option>
+        </field>
+
+        <field
+            name="value"
+            type="text"
+            label="PLG_SYSTEM_A11YPATCH_FIELD_VALUE_LABEL"
+            description="PLG_SYSTEM_A11YPATCH_FIELD_VALUE_DESC"
+            required="true"
+            hint="Back to top"
+        />
+    </fields>
+</form>
