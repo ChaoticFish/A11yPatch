@@ -94,23 +94,43 @@ class PlgSystemA11ypatch extends CMSPlugin
         });
     }
 
-    applyPatches();
+    // This script is injected into <head> via addScriptDeclaration(),
+    // which runs synchronously, immediately, before <body> has even
+    // started parsing - document.body is null at that point. Both the
+    // initial applyPatches() call (querySelectorAll would just find
+    // nothing yet) and, critically, observer.observe(document.body, ...)
+    // need a real <body> to exist first - passing null throws
+    // immediately and would crash this entire script before it ever
+    // applies a single patch. Deferring to DOMContentLoaded (or running
+    // immediately if the DOM is already ready by the time this
+    // evaluates) avoids that - the same gating pattern already used in
+    // mod_a11ytoolbar's own JS for the same reason.
+    function init() {
+        applyPatches();
 
-    // Debounced re-apply so content injected later (AJAX-loaded views,
-    // for instance) still gets patched. Deliberately observes ONLY
-    // childList/subtree (new nodes) and never `attributes` - our own
-    // setAttribute() calls above are themselves attribute mutations, so
-    // observing attribute changes here would re-trigger this same
-    // callback forever. Watching for new nodes only avoids that
-    // self-triggering loop by construction, not by a runtime guard.
-    var debounceTimer = null;
-    var observer = new MutationObserver(function () {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-        }
-        debounceTimer = setTimeout(applyPatches, 150);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+        // Debounced re-apply so content injected later (AJAX-loaded
+        // views, for instance) still gets patched. Deliberately observes
+        // ONLY childList/subtree (new nodes) and never `attributes` -
+        // our own setAttribute() calls above are themselves attribute
+        // mutations, so observing attribute changes here would
+        // re-trigger this same callback forever. Watching for new nodes
+        // only avoids that self-triggering loop by construction, not by
+        // a runtime guard.
+        var debounceTimer = null;
+        var observer = new MutationObserver(function () {
+            if (debounceTimer) {
+                clearTimeout(debounceTimer);
+            }
+            debounceTimer = setTimeout(applyPatches, 150);
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
 })();
 JS;
 

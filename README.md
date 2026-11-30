@@ -70,6 +70,36 @@ underlying template is ever fixed properly, this plugin won't
 automatically "back off" and let the fix through - whoever configured
 the row needs to remove it themselves once it's no longer needed.
 
+## Fixed: the patch never applied at all (v1.0.1 → v1.0.2)
+
+The very first version of this plugin had a real bug that made it not
+work at all, in every configuration: it called
+`observer.observe(document.body, ...)` immediately, at script-eval time.
+This script runs via `addScriptDeclaration()`, placing it in `<head>` -
+and `<head>` scripts execute synchronously, immediately, *before the
+browser has even started parsing `<body>`*. At that point
+`document.body` is `null`, and calling `.observe(null, ...)` throws
+immediately, crashing the entire script before it ever applied a single
+patch. The crash was silent from the outside - no visible error on the
+page, no obvious symptom beyond "the configured patch just doesn't show
+up," which is exactly what surfaced when testing the back-to-top button
+fix this plugin was built for in the first place.
+
+Fixed by deferring both the initial patch pass and the `MutationObserver`
+setup until `DOMContentLoaded` (or running immediately if the DOM
+happens to already be ready by the time the script evaluates) - the same
+gating pattern already used, and already proven correct, in
+`mod_a11ytoolbar`'s own JS for exactly this reason. Worth being direct
+about why the original test suite didn't catch this: every test built
+the full HTML (`<body>` included) *before* evaluating the script, which
+doesn't match how a real `<head>` script actually executes - mid-parse,
+before `<body>` exists. Confirmed the failure mode directly
+(`observer.observe(null, ...)` throwing `TypeError`), confirmed the fix
+resolves it under realistic timing (script evaluated while
+`document.readyState` is still `'loading'`), and re-verified the
+debounce/no-infinite-loop behavior still holds under the corrected test
+methodology.
+
 ## How it works, technically
 
 Entirely client-side JavaScript, injected via `onBeforeCompileHead()` and
