@@ -2,16 +2,17 @@
 <extension type="plugin" group="system" method="upgrade">
     <name>PLG_SYSTEM_A11YPATCH</name>
     <author>Chaotic Fish Design Studio</author>
-    <creationDate>2026-09</creationDate>
+    <creationDate>2026-10</creationDate>
     <copyright>Copyright (C) 2026 Chaotic Fish Design Studio. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
-    <version>1.0.5</version>
+    <version>1.1.0</version>
     <description>PLG_SYSTEM_A11YPATCH_XML_DESCRIPTION</description>
 
     <files>
         <filename plugin="a11ypatch">a11ypatch.php</filename>
         <filename>LICENSE.txt</filename>
         <filename>README.md</filename>
+        <filename>TESTING.md</filename>
         <folder>forms</folder>
         <folder>language</folder>
     </files>
@@ -33,6 +34,64 @@
                     layout="joomla.form.field.subform.repeatable-table"
                     min="0"
                     formsource="plugins/system/a11ypatch/forms/patch.xml"
+                />
+            </fieldset>
+
+            <fieldset name="newtab" label="PLG_SYSTEM_A11YPATCH_FIELDSET_NEWTAB">
+                <field
+                    name="newtab_note"
+                    type="note"
+                    description="PLG_SYSTEM_A11YPATCH_NEWTAB_NOTE_DESC"
+                />
+
+                <field
+                    name="newtab_enable"
+                    type="radio"
+                    default="1"
+                    label="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_ENABLE_LABEL"
+                    description="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_ENABLE_DESC"
+                >
+                    <option value="1">JYES</option>
+                    <option value="0">JNO</option>
+                </field>
+
+                <field
+                    name="newtab_hint"
+                    type="text"
+                    default="(opens in new tab)"
+                    label="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_HINT_LABEL"
+                    description="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_HINT_DESC"
+                    showon="newtab_enable:1"
+                />
+
+                <field
+                    name="newtab_icon"
+                    type="radio"
+                    default="0"
+                    label="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_ICON_LABEL"
+                    description="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_ICON_DESC"
+                    showon="newtab_enable:1"
+                >
+                    <option value="1">JYES</option>
+                    <option value="0">JNO</option>
+                </field>
+
+                <field
+                    name="newtab_exclude_class"
+                    type="text"
+                    default="no-newtab-hint"
+                    label="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_EXCLUDE_LABEL"
+                    description="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_EXCLUDE_DESC"
+                    showon="newtab_enable:1"
+                />
+
+                <field
+                    name="newtab_hidden_class"
+                    type="text"
+                    default="visually-hidden"
+                    label="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_HIDDEN_LABEL"
+                    description="PLG_SYSTEM_A11YPATCH_FIELD_NEWTAB_HIDDEN_DESC"
+                    showon="newtab_enable:1"
                 />
             </fieldset>
         </fields>

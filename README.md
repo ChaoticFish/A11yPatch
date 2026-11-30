@@ -2,7 +2,8 @@
 
 A small Joomla system plugin: lets an admin set `aria-label`, `title`, or
 `aria-hidden` on any CSS selector, site-wide, without editing template or
-vendor code. Built as the companion to `mod_a11ytoolbar`'s Read Aloud
+vendor code - and, since 1.1.0, can make every link that opens in a new
+tab safe and properly announced (see "New in 1.1.0: New-tab links"). Built as the companion to `mod_a11ytoolbar`'s Read Aloud
 feature, after finding a real gap in a live site's own template (a
 "back to top" button with no accessible name at all) that wasn't
 something we could safely edit directly - it's vendor code inside the T4
@@ -192,6 +193,101 @@ hypothesis-and-fix cycle stalls out - which is exactly why the
 diagnostic build exists as a tool in this project going forward, not
 just a one-time troubleshooting aid.
 
+## New in 1.1.0: New-tab links
+
+An optional second job, on its own **New-tab Links** tab in the plugin
+settings, so nobody has to hand-write "opens in new tab" on every page.
+For every front-end `<a target="_blank">`:
+
+1. **`rel`** - `noopener` is added. If `rel` already has values
+   (`nofollow`, `noreferrer`, anything), they're kept as they are;
+   `noopener` is only added if it isn't already there (any capitalization).
+2. **Screen-reader hint** - the hint text goes in the right place for
+   the kind of link:
+   - **Link with text:** a hidden `<span>` is appended inside the link.
+   - **Link with an `aria-label`:** the hint is appended to the
+     `aria-label` instead, because a span inside a link that has an
+     `aria-label` is ignored by screen readers.
+   - **Image-only (or icon-only) link:** there's no text to put a span
+     beside, so the `aria-label` is built from what already names the
+     link - the image's `alt`, or failing that the link's `title` - plus
+     the hint. The image's own `alt` is never changed.
+3. **Visible arrow (optional)** - a small `↗`, marked `aria-hidden`,
+   after the link text. Not added to image-only links.
+
+Nothing is announced twice: a link is left alone if its text,
+`aria-label`, `title` or image alt already says "new tab" or "new window"
+(case-insensitive), or already contains the configured hint text.
+
+### Settings
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Enable New-tab Handling | Yes | Off = links are left exactly as they are. |
+| Hint Text | `(opens in new tab)` | Change it for another language. Don't type a leading space; one is added for you. |
+| Show Visible Icon | No | The `↗` arrow. |
+| Exclusion CSS Class | `no-newtab-hint` | A link with this class, or inside any element with it, is skipped entirely. Class name only, no dot. |
+| Hidden-text CSS Class | `visually-hidden` | Use `sr-only` if that's what your template has. Several classes separated by spaces are allowed. |
+
+The hint span always carries the plugin's own small fallback style as
+well as the class above, so it stays hidden even on a template that has
+neither `visually-hidden` nor `sr-only`.
+
+### Rules it follows
+
+- **Front end only.** Same as the attribute patches - nothing runs in
+  the administrator.
+- **Same pass as the patches, not a second one.** Attribute patches run
+  first, then new-tab handling, in the same debounced pass. So if a patch
+  row sets an `aria-label` on a new-tab link, the hint is appended to the
+  *patched* value. It works with zero patch rows too.
+- **Left alone entirely** (no `noopener`, no hint, no icon): links inside
+  `<script>`, `<style>`, `<textarea>`, `<code>` or `<pre>`, and links that
+  carry, or sit inside something that carries, the exclusion class. HTML
+  comments and the contents of `<script>`/`<style>`/`<textarea>` never
+  contain real links in the page's DOM, so there's nothing to skip there.
+- **`mailto:` and `tel:` links** with `target="_blank"` are handled like
+  any other.
+- **Links with `aria-labelledby`** only get `noopener`. That attribute
+  overrides every other source of the link's name, so a hint added
+  anywhere on the link would never be announced.
+- **Image-only links with no `alt` and no `title`** only get `noopener`.
+  There's no real name to build on, and naming a link just "(opens in new
+  tab)" would hide the missing-name problem rather than fix it. Use an
+  attribute patch row to give it a proper `aria-label`; the hint is then
+  appended to that.
+- **Links added after the page loads** are handled too, by the same
+  observer as the patches. Adding a hint span is itself a DOM change, so
+  it triggers one extra pass, which finds every link already done and
+  changes nothing - the observer settles after that single run.
+
+### Limits
+
+- One hint text for the whole site. A multilingual site would need a
+  per-language setting, which this doesn't have.
+- Like the patches, this runs in the browser, so scanners that read only
+  the raw HTML won't see the hints.
+- Modern browsers already treat `target="_blank"` as `noopener` by
+  default; adding it explicitly still matters for older browsers and for
+  scanners that check the attribute.
+- The "already mentions a new tab" check looks for English "new tab" /
+  "new window" plus your configured hint text. A hand-written hint in
+  another language, different from the configured one, won't be
+  recognized.
+- A link whose own text legitimately contains the words "new tab" (a
+  product name, say) is treated as already hinted.
+
+### Changelog entry (1.1.0)
+
+- **New:** New-tab Links tab (enable, hint text, visible icon, exclusion
+  class, hidden-text class), as described above.
+- **Changed:** the plugin now also runs when there are no patch rows, if
+  New-tab handling is on. With both off, it still adds nothing to the
+  page.
+- Patching behavior (always override, observer, `<head>`-timing gating)
+  is unchanged.
+- New language strings for all new settings; `TESTING.md` added.
+
 ## How it works, technically
 
 Entirely client-side JavaScript, injected via `onBeforeCompileHead()` and
@@ -247,3 +343,12 @@ above. Not yet verified on a live Joomla install - same caveat as
 the same way: install, configure the back-to-top row from the original
 conversation this plugin came out of, and confirm it actually lands the
 `aria-label` on the real page.
+
+For the 1.1.0 New-tab links feature specifically, see `TESTING.md` for a
+manual checklist, and for the automated run that produced these results:
+every checklist case passed in real Chromium against the plugin's actual
+generated script, a PHP harness covered the settings handling (defaults,
+administrator client, feature off, hostile or empty class names and hint
+text, a hint containing `</script>`), and a deliberate-breakage check
+confirmed the duplicate-hint tests really do fail when that guard is
+removed.
