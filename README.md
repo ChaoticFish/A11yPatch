@@ -3,8 +3,8 @@
 A small Joomla system plugin: lets an admin set `aria-label`, `title`, or
 `aria-hidden` on any CSS selector, site-wide, without editing template or
 vendor code - and, since 1.1.0, can make every link that opens in a new
-tab safe and properly announced (see "New in 1.1.0: New-tab links"). Built as the companion to `mod_a11ytoolbar`'s Read Aloud
-feature, after finding a real gap in a live site's own template (a
+tab safe and properly announced (see "New-tab links"). Built as the
+companion to `mod_a11ytoolbar`'s Read Aloud feature, after finding a real gap in a live site's own template (a
 "back to top" button with no accessible name at all) that wasn't
 something we could safely edit directly - it's vendor code inside the T4
 system plugin, not a template override, so a direct edit would risk
@@ -26,17 +26,10 @@ verified live on Joomla 6). Uses the namespaced `Joomla\CMS\Plugin\CMSPlugin`
 base class and `Joomla\CMS\Factory`, the standard API surface across all
 three.
 
-**Joomla 3 - not confirmed, and there's a real reason to be cautious
-either direction.** Rewriting this to extend the legacy `JPlugin` class
-instead (for Joomla 3 compatibility) would trade one risk for another:
-Joomla 6 has a confirmed, open core issue where plugins extending
-`JPlugin` can fail outright due to a plugin-loading-order change, unless
-a specific "Behaviour - Backward Compatibility" plugin is enabled. There
-isn't a single version of this code that's safely correct across Joomla
-3 through 6 at once. If Joomla 3 support is ever genuinely needed, that
-means a real, separately-tested build - not a quick class-name swap on
-this one. See `mod_a11ytoolbar`'s own README for the fuller version of
-this same reasoning.
+**Joomla 3 - not supported.** There isn't one version of this code that
+is safely correct across Joomla 3 through 6 (Joomla 6 has an open core
+issue with plugins that extend the legacy `JPlugin` class), and Joomla 3
+is end-of-life. See `mod_a11ytoolbar`'s README for the longer reasoning.
 
 ## Setting it up
 
@@ -90,110 +83,7 @@ underlying template is ever fixed properly, this plugin won't
 automatically "back off" and let the fix through - whoever configured
 the row needs to remove it themselves once it's no longer needed.
 
-## Fixed: the patch never applied at all (v1.0.1 → v1.0.2)
-
-The very first version of this plugin had a real bug that made it not
-work at all, in every configuration: it called
-`observer.observe(document.body, ...)` immediately, at script-eval time.
-This script runs via `addScriptDeclaration()`, placing it in `<head>` -
-and `<head>` scripts execute synchronously, immediately, *before the
-browser has even started parsing `<body>`*. At that point
-`document.body` is `null`, and calling `.observe(null, ...)` throws
-immediately, crashing the entire script before it ever applied a single
-patch. The crash was silent from the outside - no visible error on the
-page, no obvious symptom beyond "the configured patch just doesn't show
-up," which is exactly what surfaced when testing the back-to-top button
-fix this plugin was built for in the first place.
-
-Fixed by deferring both the initial patch pass and the `MutationObserver`
-setup until `DOMContentLoaded` (or running immediately if the DOM
-happens to already be ready by the time the script evaluates) - the same
-gating pattern already used, and already proven correct, in
-`mod_a11ytoolbar`'s own JS for exactly this reason. Worth being direct
-about why the original test suite didn't catch this: every test built
-the full HTML (`<body>` included) *before* evaluating the script, which
-doesn't match how a real `<head>` script actually executes - mid-parse,
-before `<body>` exists. Confirmed the failure mode directly
-(`observer.observe(null, ...)` throwing `TypeError`), confirmed the fix
-resolves it under realistic timing (script evaluated while
-`document.readyState` is still `'loading'`), and re-verified the
-debounce/no-infinite-loop behavior still holds under the corrected test
-methodology.
-
-## Fixed: patches silently not applying at all (v1.0.2 → v1.0.3)
-
-A second real bug, found while chasing a report that a correctly
-configured row (`#back-to-top` / `aria-label` / `Back to top`) produced
-no script tag anywhere in the rendered page at all - not even the
-attempt. The suspected cause: Joomla's subform field data doesn't always
-come back from `$params->get('patches')` as a native PHP array of
-objects. Depending on Joomla version and how the Registry serializes
-nested subform data, it can come back as a JSON-*encoded string*
-instead. That matters more than it sounds like it should: a non-empty
-JSON string passes an `empty()` check (PHP doesn't consider a non-empty
-string "empty"), and then PHP's `foreach` on a plain string produces a
-warning and silently iterates zero times - no fatal error, nothing
-visible to a typical admin, just every row quietly dropped. Confirmed
-this exact behavior directly (`foreach` over a JSON-encoded string:
-`empty()` returns `false`, the loop runs, and completes with zero
-iterations and only a PHP warning). The plugin now checks whether the
-value is a string first and, if so, `json_decode()`s it before doing
-anything else with it. Tested against three plausible real-world shapes
-- a JSON-encoded string, a native array of objects, and a native array of
-associative arrays - confirming all three now produce a correct patch.
-
-Worth being direct about confidence here: this is a strong, tested
-hypothesis that exactly reproduces the reported symptom, not a diagnosis
-confirmed against the actual live parameter data on the site that
-reported it - there's no way to inspect that directly. If a site
-installs this version and still sees nothing patch, that would rule this
-specific cause out and point somewhere else - worth reporting back
-either way.
-
-## Fixed: patches rejected due to an extra nesting level (v1.0.3 → v1.0.4)
-
-The real, confirmed root cause of every prior symptom in this saga -
-found via the diagnostic build's console output on a live site, not
-guessed at. The actual data Joomla returned for a single configured row
-looked like this:
-
-```json
-{"patches0": {"patch": {"selector": "#back-to-top", "attribute": "aria-label", "value": "Back to Top"}}}
-```
-
-The plugin's own `forms/patch.xml` declares its fields as
-`<fields name="patch">` - and Joomla's subform field wraps each row's
-actual values under a key matching that group name when it serializes
-the saved data. The code was looking for `selector`/`attribute`/`value`
-directly on each row; the real values live one level deeper, under
-`row.patch.*`. Every row failed validation for exactly this reason and
-was silently dropped - which is also why the two earlier fixes (the
-`<head>`-timing crash, and the JSON-string decoding) were both real,
-correctly-diagnosed bugs that individually would have blocked this same
-row, but neither was *the* reason nothing worked once both were fixed -
-this nesting issue was underneath both of them the entire time.
-
-Fixed by unwrapping `row['patch']` first, when present, before reading
-the three field values - with a fallback to the row itself if that key
-isn't there, so a flatter shape (a different Joomla version, or a
-subform without this particular grouping) doesn't quietly break again in
-the other direction. Verified directly against the exact captured
-real-world structure, plus all three previously-tested shapes (flat
-array of objects, flat array of arrays, JSON-encoded string) to confirm
-none of that earlier work was undone.
-
-Worth naming honestly: this took three attempts and a live diagnostic
-capture to find, not one careful read of the code. The first two fixes
-were real, necessary, and independently confirmed - but this project's
-own jsdom/PHP-stub testing, thorough as it was against assumptions I
-constructed myself, was never going to catch a data-shape assumption
-that was simply wrong in a way I hadn't considered. There's no
-substitute for a real capture from the actual environment when a
-hypothesis-and-fix cycle stalls out - which is exactly why the
-diagnostic build exists as a tool in this project going forward, not
-just a one-time troubleshooting aid.
-
-## New in 1.1.0: New-tab links
+## New-tab links (added in 1.1.0)
 
 An optional second job, on its own **New-tab Links** tab in the plugin
 settings, so nobody has to hand-write "opens in new tab" on every page.
@@ -338,11 +228,10 @@ configured, the plugin not running in the admin backend, and the
 `</script>` injection case. The generated JavaScript was then separately
 verified with `node -c` for syntax and with jsdom for actual runtime
 behavior, including the MutationObserver loop-safety test described
-above. Not yet verified on a live Joomla install - same caveat as
-`mod_a11ytoolbar` carried before its first live test, and worth doing
-the same way: install, configure the back-to-top row from the original
-conversation this plugin came out of, and confirm it actually lands the
-`aria-label` on the real page.
+above. Since verified on a live Joomla 6 install (the back-to-top button from
+the original conversation now gets its `aria-label`). New-tab handling
+was verified in a real browser and with the PHP harness; run `TESTING.md`
+on your own install.
 
 For the 1.1.0 New-tab links feature specifically, see `TESTING.md` for a
 manual checklist, and for the automated run that produced these results:
@@ -352,3 +241,117 @@ administrator client, feature off, hostile or empty class names and hint
 text, a hint containing `</script>`), and a deliberate-breakage check
 confirmed the duplicate-hint tests really do fail when that guard is
 removed.
+
+## History
+
+### 1.1.1
+
+- Docs and housekeeping only; no behavior change. Added a **Documentation** tab to the plugin settings, tightened the README (Joomla 3 note shortened, bug history moved here), added Read Aloud and toolbar-together checks to `TESTING.md`, and updated the manifest date.
+
+### 1.1.0
+
+See "Changelog entry (1.1.0)" under New-tab links.
+
+### Fixed: the patch never applied at all (v1.0.1 → v1.0.2)
+
+The very first version of this plugin had a real bug that made it not
+work at all, in every configuration: it called
+`observer.observe(document.body, ...)` immediately, at script-eval time.
+This script runs via `addScriptDeclaration()`, placing it in `<head>` -
+and `<head>` scripts execute synchronously, immediately, *before the
+browser has even started parsing `<body>`*. At that point
+`document.body` is `null`, and calling `.observe(null, ...)` throws
+immediately, crashing the entire script before it ever applied a single
+patch. The crash was silent from the outside - no visible error on the
+page, no obvious symptom beyond "the configured patch just doesn't show
+up," which is exactly what surfaced when testing the back-to-top button
+fix this plugin was built for in the first place.
+
+Fixed by deferring both the initial patch pass and the `MutationObserver`
+setup until `DOMContentLoaded` (or running immediately if the DOM
+happens to already be ready by the time the script evaluates) - the same
+gating pattern already used, and already proven correct, in
+`mod_a11ytoolbar`'s own JS for exactly this reason. Worth being direct
+about why the original test suite didn't catch this: every test built
+the full HTML (`<body>` included) *before* evaluating the script, which
+doesn't match how a real `<head>` script actually executes - mid-parse,
+before `<body>` exists. Confirmed the failure mode directly
+(`observer.observe(null, ...)` throwing `TypeError`), confirmed the fix
+resolves it under realistic timing (script evaluated while
+`document.readyState` is still `'loading'`), and re-verified the
+debounce/no-infinite-loop behavior still holds under the corrected test
+methodology.
+
+### Fixed: patches silently not applying at all (v1.0.2 → v1.0.3)
+
+A second real bug, found while chasing a report that a correctly
+configured row (`#back-to-top` / `aria-label` / `Back to top`) produced
+no script tag anywhere in the rendered page at all - not even the
+attempt. The suspected cause: Joomla's subform field data doesn't always
+come back from `$params->get('patches')` as a native PHP array of
+objects. Depending on Joomla version and how the Registry serializes
+nested subform data, it can come back as a JSON-*encoded string*
+instead. That matters more than it sounds like it should: a non-empty
+JSON string passes an `empty()` check (PHP doesn't consider a non-empty
+string "empty"), and then PHP's `foreach` on a plain string produces a
+warning and silently iterates zero times - no fatal error, nothing
+visible to a typical admin, just every row quietly dropped. Confirmed
+this exact behavior directly (`foreach` over a JSON-encoded string:
+`empty()` returns `false`, the loop runs, and completes with zero
+iterations and only a PHP warning). The plugin now checks whether the
+value is a string first and, if so, `json_decode()`s it before doing
+anything else with it. Tested against three plausible real-world shapes
+- a JSON-encoded string, a native array of objects, and a native array of
+associative arrays - confirming all three now produce a correct patch.
+
+Worth being direct about confidence here: this is a strong, tested
+hypothesis that exactly reproduces the reported symptom, not a diagnosis
+confirmed against the actual live parameter data on the site that
+reported it - there's no way to inspect that directly. If a site
+installs this version and still sees nothing patch, that would rule this
+specific cause out and point somewhere else - worth reporting back
+either way.
+
+### Fixed: patches rejected due to an extra nesting level (v1.0.3 → v1.0.4)
+
+The real, confirmed root cause of every prior symptom in this saga -
+found via the diagnostic build's console output on a live site, not
+guessed at. The actual data Joomla returned for a single configured row
+looked like this:
+
+```json
+{"patches0": {"patch": {"selector": "#back-to-top", "attribute": "aria-label", "value": "Back to Top"}}}
+```
+
+The plugin's own `forms/patch.xml` declares its fields as
+`<fields name="patch">` - and Joomla's subform field wraps each row's
+actual values under a key matching that group name when it serializes
+the saved data. The code was looking for `selector`/`attribute`/`value`
+directly on each row; the real values live one level deeper, under
+`row.patch.*`. Every row failed validation for exactly this reason and
+was silently dropped - which is also why the two earlier fixes (the
+`<head>`-timing crash, and the JSON-string decoding) were both real,
+correctly-diagnosed bugs that individually would have blocked this same
+row, but neither was *the* reason nothing worked once both were fixed -
+this nesting issue was underneath both of them the entire time.
+
+Fixed by unwrapping `row['patch']` first, when present, before reading
+the three field values - with a fallback to the row itself if that key
+isn't there, so a flatter shape (a different Joomla version, or a
+subform without this particular grouping) doesn't quietly break again in
+the other direction. Verified directly against the exact captured
+real-world structure, plus all three previously-tested shapes (flat
+array of objects, flat array of arrays, JSON-encoded string) to confirm
+none of that earlier work was undone.
+
+Worth naming honestly: this took three attempts and a live diagnostic
+capture to find, not one careful read of the code. The first two fixes
+were real, necessary, and independently confirmed - but this project's
+own jsdom/PHP-stub testing, thorough as it was against assumptions I
+constructed myself, was never going to catch a data-shape assumption
+that was simply wrong in a way I hadn't considered. There's no
+substitute for a real capture from the actual environment when a
+hypothesis-and-fix cycle stalls out - which is exactly why the
+diagnostic build exists as a tool in this project going forward, not
+just a one-time troubleshooting aid.
+

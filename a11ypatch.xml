@@ -2,10 +2,10 @@
 <extension type="plugin" group="system" method="upgrade">
     <name>PLG_SYSTEM_A11YPATCH</name>
     <author>Chaotic Fish Design Studio</author>
-    <creationDate>2026-10</creationDate>
+    <creationDate>2026-11</creationDate>
     <copyright>Copyright (C) 2026 Chaotic Fish Design Studio. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
     <description>PLG_SYSTEM_A11YPATCH_XML_DESCRIPTION</description>
 
     <files>
@@ -94,6 +94,15 @@
                     showon="newtab_enable:1"
                 />
             </fieldset>
+
+            <fieldset name="docs" label="PLG_SYSTEM_A11YPATCH_FIELDSET_DOCS">
+                <field name="docs_about" type="note" heading="h3" label="PLG_SYSTEM_A11YPATCH_DOCS_ABOUT_LABEL" description="PLG_SYSTEM_A11YPATCH_DOCS_ABOUT_DESC" />
+                <field name="docs_limits" type="note" heading="h3" class="alert alert-warning" label="PLG_SYSTEM_A11YPATCH_DOCS_LIMITS_LABEL" description="PLG_SYSTEM_A11YPATCH_DOCS_LIMITS_DESC" />
+                <field name="docs_more" type="note" heading="h3" label="PLG_SYSTEM_A11YPATCH_DOCS_MORE_LABEL" description="PLG_SYSTEM_A11YPATCH_DOCS_MORE_DESC" />
+            </fieldset>
         </fields>
     </config>
+    <updateservers>
+        <server type="collection" name="Chaotic Fish Design">https://chaoticfishdesign.com/updates/cfd.xml</server>
+    </updateservers>
 </extension>

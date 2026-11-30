@@ -48,3 +48,10 @@ Then:
 - **Feature off, no patch rows:** set **Enable New-tab Handling** to No
   and remove all patch rows. View source on the front end: nothing from
   this plugin should appear in the page head.
+- **With the Accessibility Toolbar:** with both installed, run axe (or
+  your scanner of choice) on a page that has new-tab links and the
+  toolbar panel open. Neither should add a violation.
+- **Read Aloud:** with the toolbar's Read Aloud on, start it on a
+  paragraph containing a new-tab link. The hint should be spoken after
+  the link text (expected, because Read Aloud reads page text; confirm on
+  your install).
