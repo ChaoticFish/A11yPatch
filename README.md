@@ -33,6 +33,31 @@ admin-patching code they'll never use, and vice versa.
      (or `true` for `aria-hidden`).
 4. Save. Every configured row applies on every page, immediately.
 
+## Finding what needs patching
+
+This plugin fixes gaps once you've found them - it doesn't go looking for
+them itself. Joomla ships its own official tool for that: **Jooa11y**
+(`plg_system_jooa11y`, "The Joomla Accessibility Checker"). Check under
+Extensions → Plugins for it; if it isn't already present, it's available
+from the Joomla Extensions Directory. Enable it, browse your site, and it
+visually highlights accessibility issues directly on the page - a
+missing label on exactly the kind of icon-only control this plugin is
+built to patch, among other things - with guidance on what's wrong.
+
+Two things worth knowing before leaning on it:
+
+- **Turn it off once you're done finding issues.** Joomla's own
+  description of the plugin says plainly that it's meant for development
+  and review, not for leaving enabled on a live site.
+- **It's a floor, not a finish line.** Jooa11y's own official description
+  is direct about this: it doesn't offer an exhaustive analysis and
+  doesn't itself guarantee your site is accessible. Static checkers like
+  this one are broadly estimated to catch somewhere around 30-40% of
+  real-world accessibility issues - useful for exactly the kind of gap
+  this plugin exists to close, but not a substitute for occasionally
+  looking at the site with real assistive technology, or an actual human
+  who uses one.
+
 ## Important behavior: this always overrides, on purpose
 
 If the target element already has a value for the attribute you're
