@@ -18,6 +18,25 @@ what a Joomla system plugin is for. Keeping them separate also means
 someone who only wants the visitor panel doesn't have to carry
 admin-patching code they'll never use, and vice versa.
 
+## Requirements
+
+**Joomla 4, 5, or 6 - confirmed** (this plugin's own bug-hunting saga was
+verified live on Joomla 6). Uses the namespaced `Joomla\CMS\Plugin\CMSPlugin`
+base class and `Joomla\CMS\Factory`, the standard API surface across all
+three.
+
+**Joomla 3 - not confirmed, and there's a real reason to be cautious
+either direction.** Rewriting this to extend the legacy `JPlugin` class
+instead (for Joomla 3 compatibility) would trade one risk for another:
+Joomla 6 has a confirmed, open core issue where plugins extending
+`JPlugin` can fail outright due to a plugin-loading-order change, unless
+a specific "Behaviour - Backward Compatibility" plugin is enabled. There
+isn't a single version of this code that's safely correct across Joomla
+3 through 6 at once. If Joomla 3 support is ever genuinely needed, that
+means a real, separately-tested build - not a quick class-name swap on
+this one. See `mod_a11ytoolbar`'s own README for the fuller version of
+this same reasoning.
+
 ## Setting it up
 
 1. Install the zip via System → Install → Extensions, same as any
