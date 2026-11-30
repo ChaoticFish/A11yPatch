@@ -100,6 +100,36 @@ resolves it under realistic timing (script evaluated while
 debounce/no-infinite-loop behavior still holds under the corrected test
 methodology.
 
+## Fixed: patches silently not applying at all (v1.0.2 → v1.0.3)
+
+A second real bug, found while chasing a report that a correctly
+configured row (`#back-to-top` / `aria-label` / `Back to top`) produced
+no script tag anywhere in the rendered page at all - not even the
+attempt. The suspected cause: Joomla's subform field data doesn't always
+come back from `$params->get('patches')` as a native PHP array of
+objects. Depending on Joomla version and how the Registry serializes
+nested subform data, it can come back as a JSON-*encoded string*
+instead. That matters more than it sounds like it should: a non-empty
+JSON string passes an `empty()` check (PHP doesn't consider a non-empty
+string "empty"), and then PHP's `foreach` on a plain string produces a
+warning and silently iterates zero times - no fatal error, nothing
+visible to a typical admin, just every row quietly dropped. Confirmed
+this exact behavior directly (`foreach` over a JSON-encoded string:
+`empty()` returns `false`, the loop runs, and completes with zero
+iterations and only a PHP warning). The plugin now checks whether the
+value is a string first and, if so, `json_decode()`s it before doing
+anything else with it. Tested against three plausible real-world shapes
+- a JSON-encoded string, a native array of objects, and a native array of
+associative arrays - confirming all three now produce a correct patch.
+
+Worth being direct about confidence here: this is a strong, tested
+hypothesis that exactly reproduces the reported symptom, not a diagnosis
+confirmed against the actual live parameter data on the site that
+reported it - there's no way to inspect that directly. If a site
+installs this version and still sees nothing patch, that would rule this
+specific cause out and point somewhere else - worth reporting back
+either way.
+
 ## How it works, technically
 
 Entirely client-side JavaScript, injected via `onBeforeCompileHead()` and

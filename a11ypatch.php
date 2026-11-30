@@ -30,6 +30,20 @@ class PlgSystemA11ypatch extends CMSPlugin
         }
 
         $rows = $this->params->get('patches', []);
+
+        // Subform param data normally comes back as a native array/object,
+        // but depending on Joomla version and how the Registry stores
+        // nested subform data, it can come back as a JSON-encoded string
+        // instead. If not handled, a non-empty JSON string passes the
+        // empty() check below, then foreach() on a string silently does
+        // nothing in PHP (a warning, not a fatal error) - meaning every
+        // row would get dropped with no visible symptom at all. Decode it
+        // first if that's what we got, rather than assume one shape.
+        if (is_string($rows)) {
+            $decoded = json_decode($rows, true);
+            $rows = is_array($decoded) ? $decoded : [];
+        }
+
         if (empty($rows)) {
             return;
         }
