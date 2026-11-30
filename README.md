@@ -130,6 +130,49 @@ installs this version and still sees nothing patch, that would rule this
 specific cause out and point somewhere else - worth reporting back
 either way.
 
+## Fixed: patches rejected due to an extra nesting level (v1.0.3 → v1.0.4)
+
+The real, confirmed root cause of every prior symptom in this saga -
+found via the diagnostic build's console output on a live site, not
+guessed at. The actual data Joomla returned for a single configured row
+looked like this:
+
+```json
+{"patches0": {"patch": {"selector": "#back-to-top", "attribute": "aria-label", "value": "Back to Top"}}}
+```
+
+The plugin's own `forms/patch.xml` declares its fields as
+`<fields name="patch">` - and Joomla's subform field wraps each row's
+actual values under a key matching that group name when it serializes
+the saved data. The code was looking for `selector`/`attribute`/`value`
+directly on each row; the real values live one level deeper, under
+`row.patch.*`. Every row failed validation for exactly this reason and
+was silently dropped - which is also why the two earlier fixes (the
+`<head>`-timing crash, and the JSON-string decoding) were both real,
+correctly-diagnosed bugs that individually would have blocked this same
+row, but neither was *the* reason nothing worked once both were fixed -
+this nesting issue was underneath both of them the entire time.
+
+Fixed by unwrapping `row['patch']` first, when present, before reading
+the three field values - with a fallback to the row itself if that key
+isn't there, so a flatter shape (a different Joomla version, or a
+subform without this particular grouping) doesn't quietly break again in
+the other direction. Verified directly against the exact captured
+real-world structure, plus all three previously-tested shapes (flat
+array of objects, flat array of arrays, JSON-encoded string) to confirm
+none of that earlier work was undone.
+
+Worth naming honestly: this took three attempts and a live diagnostic
+capture to find, not one careful read of the code. The first two fixes
+were real, necessary, and independently confirmed - but this project's
+own jsdom/PHP-stub testing, thorough as it was against assumptions I
+constructed myself, was never going to catch a data-shape assumption
+that was simply wrong in a way I hadn't considered. There's no
+substitute for a real capture from the actual environment when a
+hypothesis-and-fix cycle stalls out - which is exactly why the
+diagnostic build exists as a tool in this project going forward, not
+just a one-time troubleshooting aid.
+
 ## How it works, technically
 
 Entirely client-side JavaScript, injected via `onBeforeCompileHead()` and

@@ -53,6 +53,19 @@ class PlgSystemA11ypatch extends CMSPlugin
 
         foreach ($rows as $row) {
             $row = (array) $row;
+
+            // Confirmed against real Joomla 6 output: the subform field
+            // nests each row's actual values under a key matching the
+            // <fields name="..."> group name used in this plugin's own
+            // forms/patch.xml (name="patch") - so the real data lives at
+            // $row['patch']['selector'], not $row['selector'] directly.
+            // Unwrap it if present, but fall back to the row itself so
+            // this doesn't quietly break again if a future Joomla version
+            // (or a differently-shaped subform) ever returns it flatter.
+            if (isset($row['patch'])) {
+                $row = (array) $row['patch'];
+            }
+
             $selector  = isset($row['selector']) ? trim((string) $row['selector']) : '';
             $attribute = isset($row['attribute']) ? (string) $row['attribute'] : '';
             $value     = isset($row['value']) ? (string) $row['value'] : '';
